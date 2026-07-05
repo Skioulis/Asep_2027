@@ -23,6 +23,7 @@ function categoryBadge(cat) {
 // ── State ─────────────────────────────────────────────────────────────────────
 let allQuestions = [];
 let filteredQuestions = [];
+let catIndex = [];      // [{ name, slug, count }] from data/index.json
 
 // Quiz state
 let quizSet = [];
@@ -51,8 +52,32 @@ async function init() {
   if (elYear) elYear.textContent = new Date().getFullYear();
   showSection('loading');
   try {
-    const res = await fetch('./data/questions.json');
-    allQuestions = await res.json();
+    // 1. tiny manifest → category list
+    catIndex = await (await fetch('./data/index.json')).json();
+    populateCategoryFilter();
+
+    // 2. per-category question files, fetched in parallel
+    const files = await Promise.all(
+      catIndex.map(c =>
+        fetch(`./data/categories/${c.slug}.json`).then(r => r.json()))
+    );
+
+    // 3. expand the compact schema into the shape the UI uses
+    allQuestions = [];
+    let n = 1;
+    catIndex.forEach((c, i) => {
+      files[i].forEach(item => {
+        allQuestions.push({
+          id: String(n++),
+          question: item.q,
+          category: c.name,
+          answers: item.a.map((text, k) => ({
+            option: String.fromCharCode(97 + k), text,
+          })),
+          correctAnswer: String.fromCharCode(97 + item.c),
+        });
+      });
+    });
   } catch (e) {
     showSection('welcome');
     elWelcome.innerHTML = `<div class="alert alert-danger"><i class="fas fa-exclamation-triangle me-2"></i>
@@ -61,19 +86,20 @@ async function init() {
     return;
   }
 
-  populateCategoryFilter();
   applyFilter();
   showSection('welcome');
 }
 
 function populateCategoryFilter() {
-  const cats = [...new Set(allQuestions.map(q => q.category))].sort();
-  cats.forEach(cat => {
-    const opt = document.createElement('option');
-    opt.value = cat;
-    opt.textContent = cat;
-    elCategoryFilter.appendChild(opt);
-  });
+  catIndex
+    .slice()
+    .sort((a, b) => a.name.localeCompare(b.name, 'el'))
+    .forEach(c => {
+      const opt = document.createElement('option');
+      opt.value = c.name;
+      opt.textContent = `${c.name} (${c.count})`;
+      elCategoryFilter.appendChild(opt);
+    });
 }
 
 function applyFilter() {

@@ -216,3 +216,6 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# LibreOffice / Office lock files (created while a .docx is open)
+.~lock.*#

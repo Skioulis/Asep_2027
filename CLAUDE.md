@@ -9,49 +9,46 @@ A static question-bank site for ASEP (Ανώτατο Συμβούλιο Επιλ
 ## Running
 
 ```bash
-# Extract questions from .docx source files → data/questions.json
+# Extract questions from .docx source files → data/index.json + data/categories/*.json
 python main.py
+
+# Serve the static site locally (fetch() needs http://, not file://)
+python -m http.server 8137   # then open http://localhost:8137/
 ```
 
 ## Key Files
 
-- `main.py` — parses all `.docx` files in `questions/` and writes `data/questions.json`
+- `main.py` — parses all `.docx` files in `questions/` and writes the question bank
 - `questions/` — source `.docx` files, one per subject area (each file = one category)
-- `data/questions.json` — generated question bank (do not edit manually)
+- `data/index.json` — category manifest: `[{ name, slug, count }]`
+- `data/categories/<slug>.json` — one compact question file per category (generated; do not edit manually)
+- `index.html` + `app.js` — the static site (HTML + Bootstrap 5 + vanilla JS)
 
 ## Data Pipeline
 
-`main.py` → `data/questions.json` → static site (HTML/JS)
+`main.py` → `data/index.json` + `data/categories/*.json` → static site (`index.html` / `app.js`)
 
-**Extraction logic (`main.py`)**:
+**Extraction logic (`main.py`)** — anchored on the red correct-answer, not rigid grouping:
 - Category name is read from the `Γνωστικό Αντικείμενο: X` header inside each `.docx`
-- The correct answer is the one whose text runs have a red color (hex: FF0000, EE0000, C00000, DA0000, or similar red variants)
-- Blue-colored paragraphs (002060 / 001F5F) are document headers — skipped
-- Some paragraphs merge all 4 answer options with embedded `\n` separators; `_expand_paragraph()` splits these into individual items before grouping
-- Questions are grouped in blocks of 5 consecutive items: [question, answer_a, answer_b, answer_c, answer_d]
-- Blocks where the question text is red or none of the answers is red are discarded (formatting noise)
+- The correct answer is the option whose text runs are red (FF0000, EE0000, C00000, DA0000 and similar variants)
+- Blue paragraphs (002060 / 001F5F) are document headers — skipped
+- **Question boundaries** are detected by bold, single-line, non-red paragraphs where that is reliable (`_bold_is_reliable` compares the bold-question count to the red-answer count); otherwise it falls back to grouping every 5 items
+- `_expand_lines()` splits a paragraph into option lines on `\n` (breaks appear either in run text or as standalone `<w:br/>` runs)
+- `_rebalance()` / `_split_block()` repair drift to the invariant "4 options / 1 red": deficient blocks (a bold *answer* mis-read as a question) are folded back; oversized blocks (a non-bold question swallowed as an option) are split apart
+- Continuation fragments — a long answer wrapped onto a second paragraph, starting with a lowercase Greek letter but **not** an `α./β./γ./δ.` prefix — are merged back into the preceding option (`_is_continuation`)
+- Blocks that still can't reach 4 options / 1 red are dropped and printed as warnings (currently 2: a Ρίτσος-poem question and one malformed "ελαστικότητα" formula question — both irregular in the source)
 
-**Question JSON schema** (`data/questions.json`):
+**Compact per-question schema** (`data/categories/<slug>.json`):
 ```json
-{
-  "id": "1",
-  "question": "...",
-  "answers": [
-    { "option": "a", "text": "..." },
-    { "option": "b", "text": "..." },
-    { "option": "c", "text": "..." },
-    { "option": "d", "text": "..." }
-  ],
-  "correctAnswer": "a",
-  "category": "Διοικητικό Δίκαιο"
-}
+{ "id": "dioikitiko-dikaio-1", "q": "…", "a": ["…","…","…","…"], "c": 3 }
 ```
+`a` is the four options in order (index 0–3 = α/β/γ/δ); `c` is the 0-based index of the correct one. `app.js` expands this into `{ question, answers:[{option,text}], correctAnswer }` at load time.
 
-## Categories (11 total, ~1989 questions)
+## Categories (11 total, 1988 questions)
 
 | Category | Questions |
 |---|---|
-| Οικονομικές Επιστήμες | 335 |
+| Οικονομικές Επιστήμες | 334 |
 | Διοικητικό Δίκαιο | 303 |
 | Συνταγματικό Δίκαιο | 265 |
 | Πληροφορική και Ψηφιακή Διακυβέρνηση | 257 |
@@ -63,9 +60,9 @@ python main.py
 | Κώδικας συμπεριφοράς δημοσίων Υπαλλήλων | 86 |
 | Γενικός Κανονισμός για την Προστασία των Δεδομένων (GDPR) | 30 |
 
-## Frontend (to be built)
+## Frontend
 
-Tech stack from the reference site: HTML + Bootstrap 5 + vanilla JS. Features:
+`index.html` + `app.js` (Bootstrap 5 + vanilla JS). On load it fetches `index.json` (renders the category selector with counts) then all `categories/*.json` in parallel. Features:
 - Category selector (filter by subject or "All")
-- Random quiz mode (25 questions)
-- Full browser mode (all questions)
+- Random quiz mode (25 questions) with scoring and review
+- Full browse mode (all questions, paginated, reveal-answer)
