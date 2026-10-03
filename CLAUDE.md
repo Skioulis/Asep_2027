@@ -6,14 +6,26 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 A static question-bank site for ASEP (Ανώτατο Συμβούλιο Επιλογής Προσωπικού — Greece's Supreme Civil Service Council) exam preparation, modeled after [skioulis.github.io/Asep-G-2025](https://skioulis.github.io/Asep-G-2025/). Users can browse all questions or take a random quiz, filtered by category.
 
+## Current question data (2026 PDFs)
+
+`data/` now holds the **2026 question bank**, extracted from ASEP's PDFs in the companion
+Flask app (`~/PycharmProjects/ASEP-2027`, `data/`) and copied here unchanged. That
+format adds `n` (question number in the PDF) per item and `source` per category,
+which `app.js` ignores. To refresh, copy `data/index.json` + `data/categories/*.json`
+from that project again.
+
+**Do not run `main.py`**: it re-extracts the old 2025 `.docx` files in `questions/`
+and would overwrite the 2026 questions. It and the docx description below are kept
+for history.
+
 ## Running
 
 ```bash
-# Extract questions from .docx source files → data/index.json + data/categories/*.json
-python main.py
-
 # Serve the static site locally (fetch() needs http://, not file://)
 python -m http.server 8137   # then open http://localhost:8137/
+
+# (Old) extract the 2025 questions from .docx → overwrites data/ — don't
+python main.py
 ```
 
 ## Key Files
